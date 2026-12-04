@@ -92,6 +92,7 @@ tbody tr:nth-child(even) td{background:#fbfcfe}
 <div id="project" class="hidden">
   <nav>
     <button data-tab="home" class="on">الرئيسية</button>
+    <button data-tab="excav" class="hotel-only hidden">الحفر</button>
     <button data-tab="dash" class="adm-only">لوحة الأدمن</button>
     <button data-tab="reports">التقارير</button>
     <button data-tab="schedule">الجدول الزمني</button>
@@ -102,7 +103,6 @@ tbody tr:nth-child(even) td{background:#fbfcfe}
     <button data-tab="certs">المستخلصات</button>
     <button data-tab="boq">المقايسة</button>
     <button data-tab="pace">معدل التنفيذ</button>
-    <button data-tab="excav" class="hotel-only hidden">الحفر</button>
     <button data-tab="docs">المستندات</button>
     <button data-tab="team">الفريق</button>
     <button data-tab="import" class="adm-only">استيراد</button>
@@ -615,16 +615,24 @@ async function loadProjects(user){
   list.querySelectorAll('.proj').forEach(b => b.addEventListener('click', () => openProject({
     id: b.dataset.id, name: b.dataset.name, compound: b.dataset.compound
   })));
+  if(!RESTORED){
+    RESTORED = true;
+    let saved = null;
+    try{ saved = JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); }catch(e){}
+    const hit = saved && data.find(x => x.id === saved.id);
+    if(hit){ openProject({ id: hit.id, name: hit.name, compound: hit.compound }, localStorage.getItem(TAB_KEY) || 'home'); }
+  }
 }
 
-async function openProject(p){
+async function openProject(p, restoreTab){
   CURRENT = p;
+  try{ localStorage.setItem(LAST_KEY, JSON.stringify({ id: p.id, name: p.name, compound: p.compound })); }catch(e){}
   setHeader(p.name + ' · ' + p.compound, 'متابعة المشروع');
   show('project');
   await loadRole();
   await refreshAll();
   document.querySelectorAll('.hotel-only').forEach(el => el.classList.toggle('hidden', !isHotel(p)));
-  switchTab('home');
+  switchTab(restoreTab || 'home');
 }
 
 // صلاحية المستخدم في المشروع الحالي: لو مش ADM الصفحة بتبقى قراءة بس
@@ -638,6 +646,8 @@ async function loadRole(){
 }
 
 const TABS = ['home','dash','reports','schedule','concrete','receipts','plants','steel','certs','boq','pace','excav','docs','team','import'];
+const LAST_KEY = 'bahja-last-project', TAB_KEY = 'bahja-last-tab';
+let RESTORED = false;
 const isHotel = p => !!p && p.name === 'الفندق' && p.compound === 'بهجة';
 function switchTab(tab){
   if(!ADM() && (tab === 'dash' || tab === 'import')) tab = 'home';
@@ -645,6 +655,7 @@ function switchTab(tab){
     if(!CURRENT || !isHotel(CURRENT)) tab = 'home';
     else HotelExcav.open(CURRENT.id, ADM());
   }
+  try{ localStorage.setItem(TAB_KEY, tab); }catch(e){}
   TABS.forEach(t => $('tab-' + t).classList.toggle('hidden', t !== tab));
   document.querySelectorAll('nav button[data-tab]').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   if(tab === 'team') renderTeam();
@@ -2093,6 +2104,7 @@ $('resetPw').addEventListener('click', async () => {
 });
 $('signOut1').addEventListener('click', () => sb.auth.signOut());
 $('backProjects').addEventListener('click', async () => {
+  try{ localStorage.removeItem(LAST_KEY); }catch(e){}
   const { data } = await sb.auth.getSession();
   if(data.session) loadProjects(data.session.user);
 });
@@ -2122,6 +2134,7 @@ $('im_save').addEventListener('click', saveImport);
 $('im_target').addEventListener('change', () => { if(IM.data.length) renderImportMap(); });
 
 sb.auth.onAuthStateChange(async (event, session) => {
+  if(event === 'TOKEN_REFRESHED') return;
   if(event === 'PASSWORD_RECOVERY'){
     const np = prompt('اكتب كلمة السر الجديدة (6 حروف على الأقل)');
     if(np && np.length >= 6){
@@ -2130,7 +2143,7 @@ sb.auth.onAuthStateChange(async (event, session) => {
     }
   }
   if(session && session.user){ loadProjects(session.user); }
-  else { CURRENT = null; ROLE = null; setHeader('متابعة كومباوند بهجة', 'شركة سيمفوني للتطوير العقاري'); $('who').textContent = ''; show('login'); }
+  else { try{ localStorage.removeItem(LAST_KEY); }catch(e){} CURRENT = null; ROLE = null; setHeader('متابعة كومباوند بهجة', 'شركة سيمفوني للتطوير العقاري'); $('who').textContent = ''; show('login'); }
 });
 </script>
 <script>
