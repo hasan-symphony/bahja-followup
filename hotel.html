@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة متابعة الفندق</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{--navy:#1e3a5f;--ink:#1f2a37;--muted:#6b7280;--line:#e5e7eb;--bg:#f5f7fa;--ok:#15803d;--bad:#b91c1c;--warn:#b45309;--card:#fff}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:'IBM Plex Sans Arabic',system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:var(--navy);color:#fff;padding:18px 24px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px}
+  header h1{font-size:20px;margin:0}
+  header small{opacity:.8}
+  main{max-width:1100px;margin:0 auto;padding:20px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;margin-bottom:16px}
+  .card h2{font-size:16px;margin:0 0 12px;color:var(--navy)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .kpi small{color:var(--muted);display:block;margin-bottom:6px}
+  .kpi b{font-size:22px}
+  .bar{height:10px;background:#e5e7eb;border-radius:6px;overflow:hidden;margin-top:10px}
+  .bar i{display:block;height:100%;background:var(--navy)}
+  table{width:100%;border-collapse:collapse;font-size:14px}
+  th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}
+  th{color:var(--muted);font-weight:600;background:#f9fafb}
+  input,select{font:inherit;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff}
+  input[type=number]{width:110px}
+  button{font:inherit;padding:7px 14px;border-radius:8px;border:1px solid var(--navy);background:var(--navy);color:#fff;cursor:pointer}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  button.ghost{background:#fff;color:var(--navy)}
+  button.danger{background:#fff;color:var(--bad);border-color:var(--bad)}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+  .row label{display:flex;flex-direction:column;font-size:13px;color:var(--muted);gap:4px}
+  .muted{color:var(--muted);font-size:13px}
+  .empty{color:var(--muted);padding:14px;text-align:center}
+  .msg{color:var(--bad);font-size:14px;margin-top:8px}
+  svg{width:100%;height:auto}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media(max-width:760px){.grid2{grid-template-columns:1fr}}
+  .hidden{display:none !important}
+  .ro .adm{display:none !important}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>لوحة متابعة الفندق</h1>
+    <small>مبنى مستقل عن B2 · بيانات الحفر</small>
+  </div>
+  <div class="row" id="topbar">
+    <span id="who" class="muted" style="color:#fff"></span>
+    <button class="ghost" id="btnExport">تصدير نسخة احتياطية</button>
+    <button class="ghost adm" id="btnImport">استيراد نسخة</button>
+    <button class="ghost" id="btnSignOut">خروج</button>
+    <input type="file" id="fileImport" accept="application/json" hidden>
+  </div>
+</header>
+
+<main>
+  <section class="card hidden" id="loginCard">
+    <h2>تسجيل الدخول</h2>
+    <div class="row">
+      <label>الإيميل<input type="email" id="email" autocomplete="username"></label>
+      <label>كلمة السر<input type="password" id="password" autocomplete="current-password"></label>
+      <button id="btnSignIn">دخول</button>
+    </div>
+    <div class="msg" id="loginMsg"></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <section class="card">
+      <h2>الإعدادات</h2>
+      <div class="row">
+        <label>المستهدف للحفر (م³)<input type="number" id="setTarget" step="1"></label>
+        <label>أيام الشغل في الأسبوع<select id="setDays">
+          <option value="6">6 أيام (الجمعة إجازة)</option>
+          <option value="5">5 أيام</option>
+          <option value="7">7 أيام</option>
+        </select></label>
+        <button id="btnSaveSettings">حفظ الإعدادات</button>
+      </div>
+      <div class="muted" style="margin-top:8px">الإعدادات دي محفوظة على الجهاز ده بس.</div>
+    </section>
+
+    <section class="kpis" id="kpis"></section>
+
+    <section class="card" style="margin-top:16px">
+      <h2>المحفور التراكمي مقابل المستهدف</h2>
+      <div id="chart"></div>
+    </section>
+
+    <div class="grid2">
+      <section class="card">
+        <h2>التقدير الزمني للباقي</h2>
+        <div id="estimate"></div>
+      </section>
+      <section class="card adm" id="addCard">
+        <h2>إضافة يوم</h2>
+        <div class="row">
+          <label>التاريخ<input type="date" id="addDate"></label>
+          <label>الحالة<select id="addStatus"><option value="work">شغال</option><option value="off">توقف</option></select></label>
+          <label>الكمية (م³)<input type="number" id="addVol" step="1"></label>
+          <label>السبب (للتوقف)<input type="text" id="addReason" placeholder="إجازة / مطر / ..."></label>
+          <button id="btnAdd">إضافة</button>
+        </div>
+        <div class="muted" style="margin-top:8px">اليوم اللي يتكتب فيه كمية بيتحسب شغال. اليوم اللي بدون كمية بيتعامل كتوقف.</div>
+      </section>
+    </div>
+
+    <section class="card">
+      <h2>سجل الحفر اليومي</h2>
+      <div class="tw" style="overflow-x:auto"><table id="log"></table></div>
+    </section>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+const SUPABASE_URL = 'https://rhyhsatogeswudouehwn.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_cMarVAfSYrQrRhSGGXffIQ_cdKzDfx_';
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+const HOTEL_NAME = 'الفندق', HOTEL_COMPOUND = 'بهجة';
+const SETTINGS_KEY = 'hotel-settings-v1';
+const DEFAULT_SETTINGS = { target: 75000, daysPerWeek: 6 };
+
+let PID = null, IS_OWNER = false, USER = null;
+let S = { settings: loadSettings(), days: [] };
+
+function loadSettings(){
+  try{ const raw = localStorage.getItem(SETTINGS_KEY); if(raw) return {...DEFAULT_SETTINGS, ...JSON.parse(raw)}; }catch(e){}
+  return {...DEFAULT_SETTINGS};
+}
+function saveSettingsLocal(){ localStorage.setItem(SETTINGS_KEY, JSON.stringify(S.settings)); }
+
+const $ = id => document.getElementById(id);
+const fmt = v => (v == null || isNaN(v)) ? '—' : Math.round(v).toLocaleString('ar-EG');
+const D = s => new Date(s + 'T00:00:00');
+const ymd = d => d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0');
+const wd = s => D(s).toLocaleDateString('ar-EG', { weekday:'long' });
+const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
+
+function sorted(){ return S.days.slice().sort((a,b) => a.date.localeCompare(b.date)); }
+function worked(){ return sorted().filter(d => d.status === 'work' && Number(d.vol) > 0); }
+
+function metrics(){
+  const w = worked();
+  const total = w.reduce((a,d) => a + Number(d.vol), 0);
+  const target = Number(S.settings.target) || 0;
+  const avgAll = w.length ? total / w.length : null;
+  const last3 = w.slice(-3);
+  const avg3 = last3.length ? last3.reduce((a,d) => a + Number(d.vol), 0) / last3.length : null;
+  const remaining = Math.max(0, target - total);
+  const offDays = sorted().filter(d => d.status === 'off').length;
+  return { total, target, remaining, avgAll, avg3, workDays: w.length, offDays, pct: target ? total / target * 100 : 0 };
+}
+
+function estimateDays(remaining, rate){ return rate ? Math.ceil(remaining / rate) : null; }
+// تاريخ الانتهاء المتوقع: بيتحسب على أيام الشغل حسب الأسبوع (الجمعة إجازة لو 6 أيام)
+function finishDate(workDaysNeeded){
+  const all = sorted();
+  if(!all.length || workDaysNeeded == null) return null;
+  let d = D(all[all.length-1].date);
+  let n = 0;
+  const perWeek = Number(S.settings.daysPerWeek) || 6;
+  while(n < workDaysNeeded){
+    d.setDate(d.getDate() + 1);
+    const day = d.getDay(); // 5 = الجمعة
+    if(perWeek === 6 && day === 5) continue;
+    if(perWeek === 5 && (day === 5 || day === 6)) continue;
+    n++;
+  }
+  return ymd(d);
+}
+
+function renderKpis(){
+  const m = metrics();
+  $('kpis').innerHTML = [
+    ['المحفور لحد دلوقتي (م³)', fmt(m.total), '<div class="bar"><i style="width:'+Math.min(100,m.pct).toFixed(1)+'%"></i></div><small style="margin-top:6px">'+m.pct.toFixed(1)+'% من المستهدف</small>'],
+    ['المستهدف (م³)', fmt(m.target), ''],
+    ['المتبقي (م³)', fmt(m.remaining), ''],
+    ['متوسط اليوم الشغال (م³)', fmt(m.avgAll), '<small>على '+m.workDays+' يوم شغل</small>'],
+    ['متوسط آخر 3 أيام شغل (م³)', fmt(m.avg3), ''],
+    ['أيام التوقف المسجلة', m.offDays, '']
+  ].map(([t,v,extra]) => '<div class="kpi"><small>'+t+'</small><b>'+v+'</b>'+(extra||'')+'</div>').join('');
+}
+
+function renderChart(){
+  const w = worked();
+  if(!w.length){ $('chart').innerHTML = '<div class="empty">مفيش أيام شغل مسجلة لسه</div>'; return; }
+  const m = metrics();
+  let cum = 0;
+  const pts = w.map((d,i) => { cum += Number(d.vol); return { x:i, y:cum, date:d.date }; });
+  const W = 900, H = 300, P = 40;
+  const n = Math.max(pts.length, 2);
+  const yMax = Math.max(m.target, cum) * 1.05;
+  const X = i => P + (W - 2*P) * (i / (n-1));
+  const Y = v => H - P - (H - 2*P) * (v / yMax);
+  const line = pts.map((p,i) => (i ? 'L' : 'M') + X(p.x).toFixed(1) + ',' + Y(p.y).toFixed(1)).join(' ');
+  const tgt = 'M' + X(0) + ',' + Y(m.target) + ' L' + X(n-1) + ',' + Y(m.target);
+  const labels = pts.map((p,i) => '<text x="'+X(p.x)+'" y="'+(H-12)+'" font-size="11" text-anchor="middle" fill="#6b7280">'+p.date.slice(5)+'</text>').join('');
+  const dots = pts.map(p => '<circle cx="'+X(p.x)+'" cy="'+Y(p.y)+'" r="3.5" fill="#1e3a5f"/>').join('');
+  $('chart').innerHTML = '<svg viewBox="0 0 '+W+' '+H+'">'
+    + '<line x1="'+P+'" y1="'+(H-P)+'" x2="'+(W-P)+'" y2="'+(H-P)+'" stroke="#e5e7eb"/>'
+    + '<path d="'+tgt+'" stroke="#b45309" stroke-dasharray="6 5" fill="none" stroke-width="2"/>'
+    + '<text x="'+(W-P)+'" y="'+(Y(m.target)-6)+'" font-size="11" text-anchor="end" fill="#b45309">المستهدف '+fmt(m.target)+'</text>'
+    + '<path d="'+line+'" stroke="#1e3a5f" fill="none" stroke-width="2.5"/>' + dots + labels
+    + '<text x="'+P+'" y="'+(Y(0)-4)+'" font-size="11" fill="#6b7280">0</text>'
+    + '<text x="'+P+'" y="'+(Y(yMax/1.05)+12)+'" font-size="11" fill="#6b7280">'+fmt(yMax/1.05)+' م³</text>'
+    + '</svg>';
+}
+
+function renderEstimate(){
+  const m = metrics();
+  if(!m.workDays){ $('estimate').innerHTML = '<div class="empty">مفيش بيانات كفاية</div>'; return; }
+  const byLast = estimateDays(m.remaining, m.avg3);
+  const byAll = estimateDays(m.remaining, m.avgAll);
+  const fLast = finishDate(byLast), fAll = finishDate(byAll);
+  $('estimate').innerHTML = '<table><thead><tr><th>على أساس</th><th>المعدل (م³/يوم)</th><th>أيام شغل مطلوبة</th><th>تاريخ تقريبي</th></tr></thead><tbody>'
+    + '<tr><td>آخر 3 أيام شغل</td><td>'+fmt(m.avg3)+'</td><td>'+(byLast ?? '—')+'</td><td>'+(fLast || '—')+'</td></tr>'
+    + '<tr><td>كل فترة الشغل</td><td>'+fmt(m.avgAll)+'</td><td>'+(byAll ?? '—')+'</td><td>'+(fAll || '—')+'</td></tr>'
+    + '</tbody></table>'
+    + '<div class="muted" style="margin-top:8px">التقدير بيفترض إن الإيقاع ثابت، وبيحسب أيام الشغل حسب الأسبوع اللي في الإعدادات.</div>';
+}
+
+function renderLog(){
+  const rows = sorted();
+  const dis = IS_OWNER ? '' : ' disabled';
+  $('log').innerHTML = '<thead><tr><th>التاريخ</th><th>اليوم</th><th>الحالة</th><th>الكمية (م³)</th><th>السبب</th><th class="adm"></th></tr></thead><tbody>'
+    + (rows.length ? rows.map(d => '<tr>'
+      + '<td><input type="date" value="'+d.date+'" data-k="date" data-id="'+d.date+'"'+dis+'></td>'
+      + '<td>'+wd(d.date)+'</td>'
+      + '<td><select data-k="status" data-id="'+d.date+'"'+dis+'><option value="work"'+(d.status==='work'?' selected':'')+'>شغال</option><option value="off"'+(d.status==='off'?' selected':'')+'>توقف</option></select></td>'
+      + '<td><input type="number" value="'+(d.vol ?? 0)+'" data-k="vol" data-id="'+d.date+'"'+dis+'></td>'
+      + '<td><input type="text" value="'+esc(d.reason)+'" data-k="reason" data-id="'+d.date+'"'+dis+'></td>'
+      + '<td class="adm"><button class="danger" data-del="'+d.date+'"'+dis+'>حذف</button></td></tr>').join('')
+      : '<tr><td colspan="6" class="empty">مفيش أيام مسجلة</td></tr>')
+    + '</tbody>';
+}
+
+function renderAll(){ renderKpis(); renderChart(); renderEstimate(); renderLog(); }
+
+/* ---------- قراءة وكتابة في Supabase ---------- */
+function toDay(r){ return { date: r.day, status: r.status, vol: Number(r.volume) || 0, reason: r.reason || '' }; }
+function toRow(d){
+  return {
+    project_id: PID,
+    day: d.date,
+    status: d.status,
+    volume: d.status === 'work' ? (Number(d.vol) || 0) : null,
+    reason: d.status === 'off' ? (d.reason || '') : null
+  };
+}
+
+async function loadDays(){
+  const { data, error } = await sb.from('excavation_days')
+    .select('day,status,volume,reason').eq('project_id', PID).order('day');
+  if(error) throw error;
+  S.days = (data || []).map(toDay);
+}
+
+// يحفظ يوم واحد؛ لو التاريخ اتغير بيحذف القديم الأول
+async function persistDay(oldDate, d){
+  if(oldDate && oldDate !== d.date){
+    const { error: de } = await sb.from('excavation_days').delete().eq('project_id', PID).eq('day', oldDate);
+    if(de) throw de;
+  }
+  const { error } = await sb.from('excavation_days').upsert(toRow(d), { onConflict: 'project_id,day' });
+  if(error) throw error;
+  await loadDays();
+  renderAll();
+}
+
+async function deleteDay(date){
+  const { error } = await sb.from('excavation_days').delete().eq('project_id', PID).eq('day', date);
+  if(error) throw error;
+  await loadDays();
+  renderAll();
+}
+
+async function guarded(fn){
+  try{ await fn(); }
+  catch(err){ alert('حصلت مشكلة: ' + (err.message || err)); try{ await loadDays(); renderAll(); }catch(e){} }
+}
+
+/* ---------- الدخول والصلاحيات ---------- */
+function showLogin(msg){
+  USER = null; PID = null; IS_OWNER = false;
+  document.body.classList.add('ro');
+  $('app').classList.add('hidden');
+  $('loginCard').classList.remove('hidden');
+  $('who').textContent = '';
+  $('btnSignOut').classList.add('hidden');
+  $('loginMsg').textContent = msg || '';
+}
+
+async function enter(user){
+  if(USER && USER.id === user.id && PID) return;
+  USER = user;
+  const { data: proj, error: pe } = await sb.from('projects').select('id')
+    .eq('name', HOTEL_NAME).eq('compound', HOTEL_COMPOUND).limit(1).maybeSingle();
+  if(pe || !proj){ showLogin('مشروع الفندق مش موجود أو مش متاح ليك'); return; }
+  const { data: mem } = await sb.from('project_members').select('role')
+    .eq('project_id', proj.id).eq('user_id', user.id).maybeSingle();
+  if(!mem){ showLogin('الحساب ده مش عضو في مشروع الفندق'); await sb.auth.signOut(); return; }
+  PID = proj.id;
+  IS_OWNER = mem.role === 'owner';
+  document.body.classList.toggle('ro', !IS_OWNER);
+  $('loginCard').classList.add('hidden');
+  $('app').classList.remove('hidden');
+  $('btnSignOut').classList.remove('hidden');
+  $('who').textContent = user.email + (IS_OWNER ? ' · مالك' : ' · قراءة فقط');
+  $('setTarget').value = S.settings.target;
+  $('setDays').value = S.settings.daysPerWeek;
+  $('addDate').value = ymd(new Date());
+  await loadDays();
+  renderAll();
+}
+
+$('btnSignIn').addEventListener('click', async () => {
+  const email = $('email').value.trim(), password = $('password').value;
+  if(!email || !password){ $('loginMsg').textContent = 'اكتب الإيميل وكلمة السر'; return; }
+  $('loginMsg').textContent = 'بيدخل...';
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  $('loginMsg').textContent = error ? 'الإيميل أو كلمة السر غلط' : '';
+});
+$('btnSignOut').addEventListener('click', () => sb.auth.signOut());
+
+sb.auth.onAuthStateChange((event, session) => {
+  if(session && session.user) guarded(() => enter(session.user));
+  else showLogin('');
+});
+
+/* ---------- الأحداث ---------- */
+$('log').addEventListener('change', e => {
+  const el = e.target, k = el.dataset.k, id = el.dataset.id;
+  if(!k || !IS_OWNER) return;
+  const cur = S.days.find(x => x.date === id); if(!cur) return;
+  const d = { ...cur };
+  if(k === 'vol') d.vol = Number(el.value) || 0;
+  else if(k === 'date') d.date = el.value;
+  else d[k] = el.value;
+  if(k === 'vol' && d.vol > 0) d.status = 'work';
+  guarded(() => persistDay(cur.date, d));
+});
+$('log').addEventListener('click', e => {
+  const del = e.target.dataset.del; if(!del || !IS_OWNER) return;
+  if(!confirm('تحذف اليوم ده؟')) return;
+  guarded(() => deleteDay(del));
+});
+
+$('btnAdd').addEventListener('click', () => {
+  if(!IS_OWNER) return;
+  const date = $('addDate').value;
+  if(!date){ alert('اختار التاريخ'); return; }
+  const vol = Number($('addVol').value) || 0;
+  const status = vol > 0 ? 'work' : $('addStatus').value;
+  const reason = status === 'off' ? ($('addReason').value.trim() || 'توقف') : '';
+  const d = { date, status, vol: status === 'work' ? vol : 0, reason };
+  guarded(async () => {
+    await persistDay(null, d);
+    $('addVol').value = ''; $('addReason').value = '';
+  });
+});
+
+$('btnSaveSettings').addEventListener('click', () => {
+  S.settings.target = Number($('setTarget').value) || DEFAULT_SETTINGS.target;
+  S.settings.daysPerWeek = Number($('setDays').value) || 6;
+  saveSettingsLocal(); renderAll();
+});
+
+$('btnExport').addEventListener('click', () => {
+  const blob = new Blob([JSON.stringify({ settings: S.settings, days: sorted() }, null, 2)], { type:'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'hotel-backup-' + ymd(new Date()) + '.json'; a.click();
+});
+$('btnImport').addEventListener('click', () => { if(IS_OWNER) $('fileImport').click(); });
+$('fileImport').addEventListener('change', async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    const d = JSON.parse(await f.text());
+    if(!Array.isArray(d.days)) throw new Error('ملف غلط');
+    const rows = d.days.map(x => toRow({ date: x.date, status: x.status, vol: Number(x.vol) || 0, reason: x.reason || '' }));
+    const { error } = await sb.from('excavation_days').upsert(rows, { onConflict: 'project_id,day' });
+    if(error) throw error;
+    if(d.settings){ S.settings = {...DEFAULT_SETTINGS, ...d.settings}; saveSettingsLocal(); $('setTarget').value = S.settings.target; $('setDays').value = S.settings.daysPerWeek; }
+    await loadDays(); renderAll();
+  }catch(err){ alert('الملف مش صالح: ' + (err.message || err)); }
+  e.target.value = '';
+});
+</script>
+</body>
+</html>
